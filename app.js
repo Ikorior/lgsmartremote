@@ -2,15 +2,36 @@
 const $=s=>document.querySelector(s);
 const paths={power:'<path d="M12 2v10M6.3 5.5a9 9 0 1 0 11.4 0"/>',wifi:'<path d="M2 8a16 16 0 0 1 20 0M5.5 12a10.5 10.5 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',volume:'<path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',mute:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',tv:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',back:'<path d="M9 5l-6 6 6 6M3 11h12a5 5 0 0 1 5 5v3"/>',home:'<path d="M3 10l9-7 9 7v10h-6v-7H9v7H3z"/>',input:'<path d="M12 4h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7M3 12h12m-5-5 5 5-5 5"/>',up:'<path d="M5 15l7-7 7 7"/>',down:'<path d="M5 9l7 7 7-7"/>',left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>',settings:'<path d="M10 3h4l.6 3 2 .9 2.6-1.6 2 3.4-2.2 2.3v2l2.2 2.3-2 3.4-2.6-1.6-2 .9-.6 3h-4l-.6-3-2-.9-2.6 1.6-2-3.4L5 13v-2L2.8 8.7l2-3.4 2.6 1.6 2-.9z"/><circle cx="12" cy="12" r="3"/>',usb:'<rect x="7" y="8" width="10" height="14" rx="3"/><path d="M9 8V2h6v6M11 4v1m2-1v1m-4 12h6"/>'};
 function icon(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+paths[n]+'</svg>'}
-let vol=20,ch=5,power=true,connected=true,muted=false,playing=true,source='SMART TV',inputIndex=-1;
-const sources=['HDMI 1','HDMI 2','SMART TV','USB'];
 const meter=$('#meter'); for(let i=0;i<18;i++)meter.appendChild(document.createElement('i'));
 for(const n of [1,2,3,4,5,6,7,8,9,'info',0,'settings']){const b=document.createElement('button');b.dataset.a=n;if(typeof n==='number')b.textContent=n;else{b.innerHTML=icon(n);b.setAttribute('aria-label',n==='info'?'Információ':'Beállítások')}$('#numbers').append(b)}
 const aliases={volup:'plus',voldown:'minus',chup:'plus',chdown:'minus'};
 document.querySelectorAll('button[data-a]').forEach(b=>{const n=aliases[b.dataset.a]||b.dataset.a;if(paths[n])b.innerHTML=icon(n)});
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
 $('[data-a=youtube]').innerHTML='<svg viewBox="0 0 48 34" aria-hidden="true"><rect width="48" height="34" rx="10" fill="#ff0033"/><path d="M19 9v16l14-8z" fill="white"/></svg>';
-$('.wifi').insertAdjacentHTML('afterend','<small class="demo-tag">DEMO</small>');
-function render(){$('#source').textContent=power?source:'STANDBY';$('#chlabel').textContent=power?'CH':'';$('#channel').textContent=power?String(ch).padStart(2,'0'):'OFF';$('#vol').innerHTML=icon(muted?'mute':'volume')+(muted?'0%':vol+'%');$('#playstate').textContent=power?(playing?'▶':'Ⅱ'):'';$('[data-a=play]').innerHTML='<svg viewBox="0 0 36 30" aria-hidden="true"><path d="M5 6l12 9L5 24z" fill="currentColor" stroke="none" opacity="'+(playing?.45:1)+'"/><path d="M23 7v16m7-16v16" stroke="currentColor" stroke-width="3.5" opacity="'+(playing?1:.45)+'"/></svg>';[...meter.children].forEach((el,i)=>el.classList.toggle('lit',power&&i<Math.round((muted?0:vol)/100*18)));$('.wifi').classList.toggle('disconnected',!connected);$('.wifi').setAttribute('aria-label',connected?'Szimulált Wi-Fi csatlakoztatva':'Szimulált Wi-Fi lekapcsolva');$('.power').classList.toggle('off',!power);$('.mute').classList.toggle('active',muted);$('.shell').classList.toggle('offline',!connected)}
-document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a;b.classList.add('pressed');setTimeout(()=>b.classList.remove('pressed'),170);if(a==='wifi')connected=!connected;else if(a==='settings')$('#settings').hidden=!$('#settings').hidden;else if(a==='reset'){vol=20;ch=5;power=true;connected=true;muted=false;playing=true;source='SMART TV';inputIndex=-1;$('#settings').hidden=true}else if(connected){if(a==='power')power=!power;else if(power){switch(a){case 'volup':vol=Math.min(100,vol+1);muted=false;break;case 'voldown':vol=Math.max(0,vol-1);muted=false;break;case 'chup':ch=(ch+1)%1000;source='SMART TV';break;case 'chdown':ch=Math.max(0,ch-1);source='SMART TV';break;case 'mute':muted=!muted;break;case 'play':playing=!playing;break;case 'usb':source='USB MEDIA';break;case 'youtube':source='YOUTUBE';break;case 'home':case 'back':source='SMART TV';break;case 'input':inputIndex=(inputIndex+1)%sources.length;source=sources[inputIndex];break;case 'info':source=source==='TV INFO'?'SMART TV':'TV INFO';break;default:if(/^[0-9]$/.test(a)){ch=Number(a);source='SMART TV'}}}}render()});
-render();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(console.warn);
+
+let volumeData=null;
+const panel=$('#settings'),ip=$('#tv-ip'),transport=$('#tv-transport'),detail=$('#connection-status'),checked=$('#last-check');
+function showVolume(data){volumeData=data;const v=data?.volume;$('#vol').innerHTML=icon(data?.muted?'mute':'volume')+(typeof v==='number'?(data.muted?'NÉMA':v+'%'):'—');[...meter.children].forEach((el,i)=>el.classList.toggle('lit',typeof v==='number'&&!data.muted&&i<Math.round(v/100*18)));$('.mute').classList.toggle('active',Boolean(data?.muted))}
+function renderState(s){
+ const wifi=$('.wifi');wifi.classList.toggle('disconnected',s.state==='offline'||s.state==='retry');wifi.classList.toggle('connecting',['connecting','pairing','checking'].includes(s.state));wifi.setAttribute('aria-label',s.message);wifi.title=s.message;
+ $('.shell').classList.toggle('offline',s.state!=='online');detail.textContent=s.message;detail.dataset.state=s.state;
+ checked.textContent=s.lastReply?'Utolsó TV-válasz: '+new Date(s.lastReply).toLocaleTimeString('hu-HU'):'';
+ $('#source').textContent=s.state==='online'?'LG webOS':s.state==='offline'?'LG SMART TV':s.state==='retry'?'ÚJRACSATLAKOZÁS':'KAPCSOLÓDÁS';
+ $('#chlabel').textContent='';$('#channel').textContent=s.state==='online'?'ON':s.state==='offline'?'—':'…';$('#playstate').textContent='';
+ if(s.state==='online')$('#connect-btn').textContent='Újracsatlakozás';else $('#connect-btn').textContent='Csatlakozás';
+}
+const client=new LGConnection(renderState,showVolume);
+if(client.config){ip.value=client.config.ip??'';transport.value=client.config.transport??'ws'}
+$('[data-a=play]').innerHTML='<svg viewBox="0 0 36 30" aria-hidden="true"><path d="M5 6l12 9L5 24z" fill="currentColor" stroke="none"/><path d="M23 7v16m7-16v16" stroke="currentColor" stroke-width="3.5"/></svg>';
+document.querySelectorAll('button[data-a]').forEach(b=>{if(!['wifi','settings'].includes(b.dataset.a)){b.disabled=true;b.title='A TV-parancsok a következő fejlesztési lépésben lesznek elérhetők.'}});
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(['wifi','settings'].includes(b.dataset.a)){panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({block:'nearest',behavior:'smooth'})}});
+$('#connection-form').addEventListener('submit',e=>{e.preventDefault();try{client.configure(ip.value.trim(),transport.value)}catch(err){detail.textContent=err.message;detail.dataset.state='offline'}});
+$('#disconnect-btn').addEventListener('click',()=>client.stop());
+$('#forget-btn').addEventListener('click',()=>{if(confirm('Törlöd a böngészőben mentett TV-párosítást?'))client.forget()});
+window.addEventListener('online',()=>client.wake());
+window.addEventListener('offline',()=>{if(client.active)client.fail('A hálózati kapcsolat megszakadt.')});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)client.wake()});
+window.addEventListener('pageshow',()=>client.wake());
+showVolume(null);client.emit('offline','Nincs TV-kapcsolat. Add meg a tévé IP-címét.');
+if(client.config&&client.getKey())client.resume();else panel.hidden=false;
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(console.warn);
