@@ -36,5 +36,23 @@ window.addEventListener('offline',()=>{if(client.active)client.fail('A hálózat
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)client.wake()});
 window.addEventListener('pageshow',()=>client.wake());
 showVolume(null);client.emit('offline','Nincs TV-kapcsolat. Add meg a tévé IP-címét.');
-if(client.config&&client.getKey())client.resume();
+let requestedReconnect=false;
+try{const requested=Number(sessionStorage.getItem('lgremote.reconnect-on-reload')||0);requestedReconnect=requested>0&&Date.now()-requested<120000;sessionStorage.removeItem('lgremote.reconnect-on-reload')}catch{}
+if(client.config&&(client.getKey()||requestedReconnect))client.resume();
+const refreshButton=$('#refresh-remote'),announcement=$('#refresh-announcement');
+refreshButton.addEventListener('click',async()=>{
+ if(refreshButton.disabled)return;
+ refreshButton.disabled=true;refreshButton.classList.add('is-refreshing');refreshButton.removeAttribute('data-result');refreshButton.setAttribute('aria-busy','true');announcement.textContent='Verzió ellenőrzése és TV újracsatlakoztatása.';
+ let result='error',reconnect=false;
+ try{
+  if(client.config&&typeof client.config.ip==='string'&&LGConnection.validIP(client.config.ip)&&['ws','wss'].includes(client.config.transport)){client.resume();reconnect=true;try{sessionStorage.setItem('lgremote.reconnect-on-reload',String(Date.now()))}catch{}}
+  else{panel.hidden=false;ip.focus({preventScroll:true});detail.textContent='Az újracsatlakozáshoz add meg a TV helyi IP-címét.'}
+  result=await window.remoteUpdates.check(true);
+  if(result!=='reloading')try{sessionStorage.removeItem('lgremote.reconnect-on-reload')}catch{}
+  const summary=result==='current'?'A legfrissebb közzétett verzió fut.':result==='reloading'?'Új verzió betöltése.':result==='deferred'?'A frissítés még terjed a kiszolgálókon.':'A verzióellenőrzés sikertelen.';
+  announcement.textContent=summary+(reconnect?' TV újracsatlakoztatása elindítva.':' TV-cím szükséges.');
+  refreshButton.title=announcement.textContent;refreshButton.dataset.result=result==='current'||result==='reloading'?'ok':'error';
+ }catch{announcement.textContent='A frissítés nem ellenőrizhető.';refreshButton.dataset.result='error'}
+ finally{refreshButton.classList.remove('is-refreshing');refreshButton.removeAttribute('aria-busy');if(result!=='reloading')refreshButton.disabled=false}
+});
 
