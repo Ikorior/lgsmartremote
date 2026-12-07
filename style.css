@@ -46,3 +46,5 @@ header>.refresh svg,header>.power svg{width:55%;height:55%;max-width:24px;max-he
 
 
 .ip-hint{display:block;color:#9eb0bd;font-size:11px;line-height:1.4;margin-bottom:4px}#tv-ip{font-variant-numeric:tabular-nums}
+
+.diagnostics{margin-top:8px}.diagnostics small{display:block;color:#9eb0bd;line-height:1.45;margin:6px 0}.diagnostics details{margin-top:8px}.diagnostics pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;background:#11171d;padding:8px;border-radius:8px;font-size:11px;color:#b5c8ce}

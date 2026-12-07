@@ -14,7 +14,7 @@ const panel=$('#settings'),ip=$('#tv-ip'),transport=$('#tv-transport'),detail=$(
 function showVolume(data){volumeData=data;const v=data?.volume;$('#vol').innerHTML=icon(data?.muted?'mute':'volume')+(typeof v==='number'?(data.muted?'NÉMA':v+'%'):'—');[...meter.children].forEach((el,i)=>el.classList.toggle('lit',typeof v==='number'&&!data.muted&&i<Math.round(v/100*18)));$('.mute').classList.toggle('active',Boolean(data?.muted))}
 function renderState(s){
  const wifi=$('.wifi');wifi.classList.toggle('disconnected',s.state==='offline'||s.state==='retry');wifi.classList.toggle('connecting',['connecting','pairing','checking'].includes(s.state));wifi.setAttribute('aria-label',s.message);wifi.title=s.message;
- $('.shell').classList.toggle('offline',s.state!=='online');detail.textContent=s.message;detail.dataset.state=s.state;
+ $('.shell').classList.toggle('offline',s.state!=='online');detail.textContent=s.message;detail.dataset.state=s.state;$('#connection-log-text').textContent=(s.log||[]).join('\n');
  checked.textContent=s.lastReply?'Utolsó TV-válasz: '+new Date(s.lastReply).toLocaleTimeString('hu-HU'):'';
  $('#source').textContent=s.state==='online'?'LG webOS':s.state==='offline'?'LG SMART TV':s.state==='retry'?'ÚJRACSATLAKOZÁS':'KAPCSOLÓDÁS';
  $('#chlabel').textContent='';$('#channel').textContent=s.state==='online'?'ON':s.state==='offline'?'—':'…';$('#playstate').textContent='';
@@ -22,7 +22,7 @@ function renderState(s){
  for(const name of ['volup','voldown']){const b=$('[data-a='+name+']');b.disabled=s.state!=='online';b.title=s.state==='online'?(name==='volup'?'Hangerő +5':'Hangerő −5'):'Előbb csatlakozz a TV-hez.';}
 }
 const client=new LGConnection(renderState,showVolume,message=>{detail.textContent=message;panel.hidden=false});
-if(client.config){ip.value=client.config.ip??'';transport.value=client.config.transport??'ws'}
+if(client.config){ip.value=client.config.ip??'';transport.value=client.config.transport??'auto'}
 $('[data-a=play]').innerHTML='<svg viewBox="0 0 36 30" aria-hidden="true"><path d="M5 6l12 9L5 24z" fill="currentColor" stroke="none"/><path d="M23 7v16m7-16v16" stroke="currentColor" stroke-width="3.5"/></svg>';
 document.querySelectorAll('button[data-a]').forEach(b=>{if(!['wifi','settings'].includes(b.dataset.a)){b.disabled=true;b.title='A TV-parancsok a következő fejlesztési lépésben lesznek elérhetők.'}});
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(['wifi','settings'].includes(b.dataset.a)){panel.hidden=!panel.hidden;if(!panel.hidden)$('#close-settings').focus({preventScroll:true})}else if(b.dataset.a==='volup'||b.dataset.a==='voldown'){client.adjustVolume(b.dataset.a==='volup'?1:-1)}});
@@ -31,6 +31,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){pane
 function normalizeIP(value){return value.replace(/,/g,'.').trim()}
 ip.addEventListener('input',()=>{const normalized=ip.value.replace(/,/g,'.');if(normalized!==ip.value){const start=ip.selectionStart,end=ip.selectionEnd;ip.value=normalized;try{ip.setSelectionRange(start,end)}catch{}}});
 $('#connection-form').addEventListener('submit',e=>{e.preventDefault();try{ip.value=normalizeIP(ip.value);client.configure(ip.value,transport.value)}catch(err){detail.textContent=err.message;detail.dataset.state='offline'}});
+$('#tls-check').addEventListener('click',()=>{const address=normalizeIP(ip.value);if(!LGConnection.validIP(address)){detail.textContent='Előbb adj meg érvényes helyi TV IP-címet.';return}window.open('https://'+address+':3001/','_blank','noopener,noreferrer')});
 $('#disconnect-btn').addEventListener('click',()=>client.stop());
 $('#forget-btn').addEventListener('click',()=>{if(confirm('Törlöd a böngészőben mentett TV-párosítást?'))client.forget()});
 window.addEventListener('online',()=>client.wake());
@@ -48,7 +49,7 @@ refreshButton.addEventListener('click',async()=>{
  refreshButton.disabled=true;refreshButton.classList.add('is-refreshing');refreshButton.removeAttribute('data-result');refreshButton.setAttribute('aria-busy','true');announcement.textContent='Verzió ellenőrzése és TV újracsatlakoztatása.';
  let result='error',reconnect=false;
  try{
-  if(client.config&&typeof client.config.ip==='string'&&LGConnection.validIP(client.config.ip)&&['ws','wss'].includes(client.config.transport)){client.resume();reconnect=true;try{sessionStorage.setItem('lgremote.reconnect-on-reload',String(Date.now()))}catch{}}
+  if(client.config&&typeof client.config.ip==='string'&&LGConnection.validIP(client.config.ip)&&['auto','ws','wss'].includes(client.config.transport)){client.resume();reconnect=true;try{sessionStorage.setItem('lgremote.reconnect-on-reload',String(Date.now()))}catch{}}
   else{panel.hidden=false;detail.textContent='Az újracsatlakozáshoz add meg a TV helyi IP-címét.';ip.focus({preventScroll:true})}
   result=await window.remoteUpdates.check(true);
   if(result!=='reloading')try{sessionStorage.removeItem('lgremote.reconnect-on-reload')}catch{}
