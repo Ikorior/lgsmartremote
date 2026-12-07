@@ -19,12 +19,15 @@ function renderState(s){
  $('#source').textContent=s.state==='online'?'LG webOS':s.state==='offline'?'LG SMART TV':s.state==='retry'?'ÚJRACSATLAKOZÁS':'KAPCSOLÓDÁS';
  $('#chlabel').textContent='';$('#channel').textContent=s.state==='online'?'ON':s.state==='offline'?'—':'…';$('#playstate').textContent='';
  if(s.state==='online')$('#connect-btn').textContent='Újracsatlakozás';else $('#connect-btn').textContent='Csatlakozás';
+ for(const name of ['volup','voldown']){const b=$('[data-a='+name+']');b.disabled=s.state!=='online';b.title=s.state==='online'?(name==='volup'?'Hangerő +5':'Hangerő −5'):'Előbb csatlakozz a TV-hez.';}
 }
-const client=new LGConnection(renderState,showVolume);
+const client=new LGConnection(renderState,showVolume,message=>{detail.textContent=message;panel.hidden=false});
 if(client.config){ip.value=client.config.ip??'';transport.value=client.config.transport??'ws'}
 $('[data-a=play]').innerHTML='<svg viewBox="0 0 36 30" aria-hidden="true"><path d="M5 6l12 9L5 24z" fill="currentColor" stroke="none"/><path d="M23 7v16m7-16v16" stroke="currentColor" stroke-width="3.5"/></svg>';
 document.querySelectorAll('button[data-a]').forEach(b=>{if(!['wifi','settings'].includes(b.dataset.a)){b.disabled=true;b.title='A TV-parancsok a következő fejlesztési lépésben lesznek elérhetők.'}});
-document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(['wifi','settings'].includes(b.dataset.a)){panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({block:'nearest',behavior:'smooth'})}});
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(['wifi','settings'].includes(b.dataset.a)){panel.hidden=!panel.hidden;if(!panel.hidden)$('#close-settings').focus({preventScroll:true})}else if(b.dataset.a==='volup'||b.dataset.a==='voldown'){client.adjustVolume(b.dataset.a==='volup'?1:-1)}});
+$('#close-settings').addEventListener('click',()=>{panel.hidden=true;$('.wifi').focus({preventScroll:true})});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){panel.hidden=true;$('.wifi').focus({preventScroll:true})}});
 $('#connection-form').addEventListener('submit',e=>{e.preventDefault();try{client.configure(ip.value.trim(),transport.value)}catch(err){detail.textContent=err.message;detail.dataset.state='offline'}});
 $('#disconnect-btn').addEventListener('click',()=>client.stop());
 $('#forget-btn').addEventListener('click',()=>{if(confirm('Törlöd a böngészőben mentett TV-párosítást?'))client.forget()});
@@ -33,5 +36,5 @@ window.addEventListener('offline',()=>{if(client.active)client.fail('A hálózat
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)client.wake()});
 window.addEventListener('pageshow',()=>client.wake());
 showVolume(null);client.emit('offline','Nincs TV-kapcsolat. Add meg a tévé IP-címét.');
-if(client.config&&client.getKey())client.resume();else panel.hidden=false;
+if(client.config&&client.getKey())client.resume();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(console.warn);

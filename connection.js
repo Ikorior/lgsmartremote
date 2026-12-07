@@ -1,8 +1,8 @@
 
 'use strict';
 class LGConnection {
-  constructor(onState, onVolume) {
-    this.onState=onState; this.onVolume=onVolume;
+  constructor(onState, onVolume, onVolumeError = ()=>{}) {
+    this.onState=onState; this.onVolume=onVolume; this.onVolumeError=onVolumeError; this.volumeQueue=[]; this.volumeCommand=null;
     this.config=this.load('lgremote.config',null); this.socket=null; this.active=false;
     this.epoch=0; this.delay=2000; this.retry=null; this.deadline=null; this.heartbeat=null;
     this.pending=null; this.seq=0; this.state='offline'; this.lastReply=null;
@@ -13,7 +13,7 @@ class LGConnection {
   getKey(){return this.config?this.load(this.keyName(),null):null}
   static validIP(ip){const a=ip.split('.');if(a.length!==4||!a.every(x=>/^(0|[1-9][0-9]{0,2})$/.test(x)&&Number(x)<=255))return false;const [x,y]=a.map(Number);return x===10||(x===172&&y>=16&&y<=31)||(x===192&&y===168)||(x===169&&y===254)}
   emit(state,message){this.state=state;this.onState({state,message,lastReply:this.lastReply,config:this.config})}
-  clear(){clearTimeout(this.retry);clearTimeout(this.deadline);clearInterval(this.heartbeat);if(this.pending)clearTimeout(this.pending.timer);this.pending=null;this.retry=this.deadline=this.heartbeat=null}
+  clear(){clearTimeout(this.retry);clearTimeout(this.deadline);clearInterval(this.heartbeat);if(this.pending)clearTimeout(this.pending.timer);this.pending=null;if(this.volumeCommand)clearTimeout(this.volumeCommand.timer);this.volumeCommand=null;this.volumeQueue=[];this.retry=this.deadline=this.heartbeat=null}
   stop(message='Kapcsolat bontva.'){this.active=false;this.epoch++;this.clear();const s=this.socket;this.socket=null;if(s)try{s.close()}catch{}this.lastReply=null;this.onVolume(null);this.emit('offline',message)}
   configure(ip,transport){if(!LGConnection.validIP(ip)||!['ws','wss'].includes(transport))throw Error('Érvényes helyi IPv4-cím szükséges (például 192.168.1.25).');this.stop();this.config={ip,transport};this.save('lgremote.config',this.config);this.delay=2000;this.active=true;this.connect()}
   resume(){if(!this.config||!LGConnection.validIP(this.config.ip)||!['ws','wss'].includes(this.config.transport))return;this.stop();this.active=true;this.delay=2000;this.connect()}
@@ -27,18 +27,39 @@ class LGConnection {
       this.deadline=setTimeout(()=>{if(current())this.fail('A párosítás időtúllépés miatt megszakadt. Próbáld újra.',{manual:true})},60000);
     };
     s.onmessage=e=>{if(!current())return;let m;try{m=JSON.parse(e.data)}catch{return}if(!m||typeof m!=='object')return;
-      if(m.type==='registered'){if(this.state!=='pairing')return;clearTimeout(this.deadline);const key=m.payload?.['client-key'];if(typeof key==='string'&&key)this.save(this.keyName(),key);this.emit('checking','Párosítva; a TV válaszának ellenőrzése…');this.probe();this.heartbeat=setInterval(()=>this.probe(),8000);return}
+      if(m.type==='registered'){if(this.state!=='pairing')return;clearTimeout(this.deadline);const key=m.payload?.['client-key'];if(typeof key==='string'&&key)this.save(this.keyName(),key);this.emit('checking','Párosítva; a TV válaszának ellenőrzése…');this.probe();this.heartbeat=setInterval(()=>this.probe(),5000);return}
       if(m.type==='error'&&this.state==='pairing'){this.fail('A TV elutasította a párosítást. Szükség esetén töröld a mentett párosítást és próbáld újra.',{manual:true});return}
+      if(this.volumeCommand&&m.id===this.volumeCommand.id){
+        clearTimeout(this.volumeCommand.timer);this.volumeCommand=null;
+        if(m.type!=='response'||m.payload?.returnValue!==true){this.volumeQueue=[];this.onVolumeError('A TV elutasította a hangerő módosítását.');this.probe();return}
+        this.probe();return
+      }
       if(this.pending&&m.id===this.pending.id){clearTimeout(this.pending.timer);this.pending=null;
         if(m.type!=='response'||m.payload?.returnValue===false){this.fail('A TV nem engedélyezte az állapotlekérdezést. Próbáld újrapárosítani.',{manual:true});return}
         const p=m.payload??{};const v=p.volumeStatus?.volume??p.volume;if(typeof v!=='number'||!Number.isFinite(v)){this.fail('A TV válasza nem tartalmaz ellenőrizhető hangerőadatot.',{manual:true});return}
-        this.lastReply=Date.now();this.delay=2000;this.onVolume({volume:Math.max(0,Math.min(100,v)),muted:Boolean(p.volumeStatus?.muteStatus??p.muted??p.mute)});this.emit('online','A TV válaszol; kapcsolat aktív.');
+        this.lastReply=Date.now();this.delay=2000;this.onVolume({volume:Math.max(0,Math.min(100,v)),muted:Boolean(p.volumeStatus?.muteStatus??p.muted??p.mute)});this.emit('online','A TV válaszol; kapcsolat aktív.');this.flushVolume(v);
       }
     };
     s.onerror=()=>{if(current())this.fail('WebSocket-hiba: TV kikapcsolva, hálózati vagy böngészőkorlátozás, illetve tanúsítványhiba lehetséges.')};
     s.onclose=()=>{if(current())this.fail('A TV-kapcsolat megszakadt.')};
   }
-  probe(){const s=this.socket;if(!this.active||!s||s.readyState!==WebSocket.OPEN||this.pending||!['checking','online'].includes(this.state))return;const epoch=this.epoch;const id='volume_'+(++this.seq);const timer=setTimeout(()=>{if(this.active&&this.epoch===epoch&&this.pending?.id===id)this.fail('A TV nem válaszolt az ellenőrzésre.')},5000);this.pending={id,timer};try{s.send(JSON.stringify({id,type:'request',uri:'ssap://audio/getVolume'}))}catch{this.fail('Az ellenőrző kérés küldése sikertelen.')}}
-  wake(){if(!this.active)return;if(this.state==='online'){if(!this.lastReply||Date.now()-this.lastReply>13000){this.fail('A korábbi kapcsolat ellenőrzése szükséges.');return}this.probe()}else if(this.state==='retry'){clearTimeout(this.retry);this.connect()}}
+  probe(){const s=this.socket;if(!this.active||!s||s.readyState!==WebSocket.OPEN||this.pending||this.volumeCommand||!['checking','online'].includes(this.state))return;const epoch=this.epoch;const id='volume_'+(++this.seq);const timer=setTimeout(()=>{if(this.active&&this.epoch===epoch&&this.pending?.id===id)this.fail('A TV nem válaszolt az ellenőrzésre.')},5000);this.pending={id,timer};try{s.send(JSON.stringify({id,type:'request',uri:'ssap://audio/getVolume'}))}catch{this.fail('Az ellenőrző kérés küldése sikertelen.')}}
+  adjustVolume(direction){
+    if(this.state!=='online'||!this.active||!this.socket||this.socket.readyState!==WebSocket.OPEN)return false;
+    if(direction!==1&&direction!==-1)return false;
+    if(this.volumeQueue.length>=20){this.onVolumeError('Túl sok függő hangerőparancs.');return false}
+    this.volumeQueue.push(direction*5);this.probe();return true
+  }
+  flushVolume(current){
+    if(this.state!=='online'||!this.active||this.volumeCommand||this.pending||!this.volumeQueue.length)return;
+    const s=this.socket;if(!s||s.readyState!==WebSocket.OPEN)return;
+    const step=this.volumeQueue.shift(),target=Math.max(0,Math.min(100,Math.round(current+step)));
+    if(target===current){this.flushVolume(current);return}
+    const id='set_volume_'+(++this.seq),epoch=this.epoch;
+    const timer=setTimeout(()=>{if(this.active&&this.epoch===epoch&&this.volumeCommand?.id===id){this.volumeCommand=null;this.volumeQueue=[];this.onVolumeError('A hangerőparancsra nem érkezett válasz.');this.probe()}},4000);
+    this.volumeCommand={id,timer};
+    try{s.send(JSON.stringify({id,type:'request',uri:'ssap://audio/setVolume',payload:{volume:target}}))}catch{this.fail('A hangerőparancs küldése sikertelen.')}
+  }
+  wake(){if(!this.active)return;if(this.state==='online'){if(!this.lastReply||Date.now()-this.lastReply>10000){this.fail('A korábbi kapcsolat ellenőrzése szükséges.');return}this.probe()}else if(this.state==='retry'){clearTimeout(this.retry);this.connect()}}
 }
 window.LGConnection=LGConnection;
