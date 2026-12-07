@@ -39,6 +39,37 @@ showVolume(null);client.emit('offline','Nincs TV-kapcsolat. Add meg a tévé IP-
 let requestedReconnect=false;
 try{const requested=Number(sessionStorage.getItem('lgremote.reconnect-on-reload')||0);requestedReconnect=requested>0&&Date.now()-requested<120000;sessionStorage.removeItem('lgremote.reconnect-on-reload')}catch{}
 if(client.config&&(client.getKey()||requestedReconnect))client.resume();
+
+const scanButton=$('#wifi-scan'),scanStatus=$('#scan-status'),scanResults=$('#scan-results'),scanHelp=$('#scan-help');
+let scanning=false;
+function localScanner(){return LGConnection.validIP(location.hostname)||location.hostname==='localhost'||location.hostname==='127.0.0.1'}
+async function scanTVs(){
+ if(scanning)return;
+ scanResults.replaceChildren();scanStatus.removeAttribute('data-state');
+ if(!localScanner()){
+   scanStatus.textContent='A hálózati kereséshez indítsd el a helyi Smart Remote segédprogramot. A GitHubos oldal nem fér hozzá az SSDP kereséshez.';
+   scanStatus.dataset.state='error';scanHelp.hidden=false;scanHelp.open=true;return;
+ }
+ scanning=true;scanButton.disabled=true;scanButton.setAttribute('aria-busy','true');scanStatus.textContent='LG tévék keresése a helyi hálózaton…';scanHelp.hidden=true;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),14000);
+ try{
+  const response=await fetch('./api/discover',{method:'POST',headers:{'X-SmartRemote-Scan':'1'},cache:'no-store',signal:controller.signal});
+  if(!response.ok)throw Error('scan unavailable');
+  const data=await response.json();if(!Array.isArray(data.devices))throw Error('invalid response');
+  const devices=data.devices.filter(d=>typeof d.ip==='string'&&LGConnection.validIP(d.ip)&&typeof d.name==='string');
+  if(!devices.length){scanStatus.textContent='Nem található válaszoló LG webOS TV. Kapcsold be a tévét, ellenőrizd a közös hálózatot, majd próbáld újra.';return}
+  scanStatus.textContent=devices.length+' LG TV található. Válassz egyet!';scanStatus.dataset.state='ok';
+  for(const device of devices){
+   const b=document.createElement('button');b.type='button';b.className='tv-result';
+   const info=document.createElement('span');info.className='tv-info';const name=document.createElement('strong');name.textContent=device.name;const address=document.createElement('small');address.textContent=device.ip;info.append(name,address);
+   const action=document.createElement('span');action.className='tv-action';action.textContent='Csatlakozás ›';b.append(info,action);
+   b.addEventListener('click',()=>{ip.value=device.ip;transport.value='ws';try{client.configure(device.ip,'ws');scanStatus.textContent=device.name+' – csatlakozás elindítva.'}catch(err){scanStatus.textContent=err.message;scanStatus.dataset.state='error'}});
+   scanResults.append(b)
+  }
+ }catch{scanStatus.textContent='A helyi kereső nem elérhető. Ellenőrizd, hogy fut-e a segédprogram.';scanStatus.dataset.state='error';scanHelp.hidden=false}
+ finally{clearTimeout(timer);scanning=false;scanButton.disabled=false;scanButton.removeAttribute('aria-busy')}
+}
+scanButton.addEventListener('click',scanTVs);
 const refreshButton=$('#refresh-remote'),announcement=$('#refresh-announcement');
 refreshButton.addEventListener('click',async()=>{
  if(refreshButton.disabled)return;
@@ -46,11 +77,12 @@ refreshButton.addEventListener('click',async()=>{
  let result='error',reconnect=false;
  try{
   if(client.config&&typeof client.config.ip==='string'&&LGConnection.validIP(client.config.ip)&&['ws','wss'].includes(client.config.transport)){client.resume();reconnect=true;try{sessionStorage.setItem('lgremote.reconnect-on-reload',String(Date.now()))}catch{}}
-  else{panel.hidden=false;ip.focus({preventScroll:true});detail.textContent='Az újracsatlakozáshoz add meg a TV helyi IP-címét.'}
+  else{panel.hidden=false;detail.textContent='Válassz TV-t a WiFi Scan találatai közül.'}
+  if(localScanner()||!reconnect){panel.hidden=false;void scanTVs()}
   result=await window.remoteUpdates.check(true);
   if(result!=='reloading')try{sessionStorage.removeItem('lgremote.reconnect-on-reload')}catch{}
   const summary=result==='current'?'A legfrissebb közzétett verzió fut.':result==='reloading'?'Új verzió betöltése.':result==='deferred'?'A frissítés még terjed a kiszolgálókon.':'A verzióellenőrzés sikertelen.';
-  announcement.textContent=summary+(reconnect?' TV újracsatlakoztatása elindítva.':' TV-cím szükséges.');
+  announcement.textContent=summary+(reconnect?' TV újracsatlakoztatása elindítva.':' TV-keresés megnyitva.');
   refreshButton.title=announcement.textContent;refreshButton.dataset.result=result==='current'||result==='reloading'?'ok':'error';
  }catch{announcement.textContent='A frissítés nem ellenőrizhető.';refreshButton.dataset.result='error'}
  finally{refreshButton.classList.remove('is-refreshing');refreshButton.removeAttribute('aria-busy');if(result!=='reloading')refreshButton.disabled=false}

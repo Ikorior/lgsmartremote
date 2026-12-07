@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='3.4',CACHE='lgsmartremote-v'+VERSION;
+const VERSION='3.5',CACHE='lgsmartremote-v'+VERSION;
 const root=new URL(self.registration.scope);
 const assets=['index.html','style.css?v='+VERSION,'app.js?v='+VERSION,'connection.js?v='+VERSION,'update.js?v='+VERSION,'manifest.json','icon-192.png','icon-512.png'];
 const offlinePage=new URL('index.html',root).href;
