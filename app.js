@@ -37,4 +37,4 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)client.wak
 window.addEventListener('pageshow',()=>client.wake());
 showVolume(null);client.emit('offline','Nincs TV-kapcsolat. Add meg a tévé IP-címét.');
 if(client.config&&client.getKey())client.resume();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(console.warn);
+

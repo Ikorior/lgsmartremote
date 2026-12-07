@@ -1,1 +1,39 @@
-const CACHE='lgsmartremote-v3.1';const ASSETS=['./','./index.html','./style.css?v=3.1','./app.js?v=3.1','./connection.js?v=3.1','./manifest.json','./icon-192.png','./icon-512.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('lgsmartremote-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy)).catch(()=>{})}return r}).catch(()=>caches.match(e.request).then(r=>r||(e.request.mode==='navigate'?caches.match('./index.html'):Response.error()))))});
+'use strict';
+const VERSION='3.2',CACHE='lgsmartremote-v'+VERSION;
+const root=new URL(self.registration.scope);
+const assets=['index.html','style.css?v='+VERSION,'app.js?v='+VERSION,'connection.js?v='+VERSION,'update.js?v='+VERSION,'manifest.json','icon-192.png','icon-512.png'];
+const offlinePage=new URL('index.html',root).href;
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ const responses=await Promise.all(assets.map(async path=>{
+  const url=new URL(path,root).href;
+  const response=await fetch(url,{cache:'reload'});
+  if(!response.ok)throw Error('Precache failed: '+path);
+  if(path==='index.html'&&!(await response.clone().text()).includes('name="app-version" content="'+VERSION+'"'))throw Error('Release not yet consistent');
+  return [url,response];
+ }));
+ await Promise.all(responses.map(([url,response])=>cache.put(url,response)));
+ await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ for(const key of await caches.keys())if(key.startsWith('lgsmartremote-')&&key!==CACHE)await caches.delete(key);
+ await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request,u=new URL(req.url);
+ if(req.method!=='GET'||u.origin!==root.origin||!u.pathname.startsWith(root.pathname))return;
+ const path=u.pathname.slice(root.pathname.length);
+ if(path==='version.json'||path==='refresh.html'||path==='sw.js'){
+  event.respondWith(fetch(req,{cache:'no-store'}));return
+ }
+ if(req.mode==='navigate'){
+  event.respondWith((async()=>{
+   try{const response=await fetch(req,{cache:'no-store'});if(response.ok)return response;throw Error('navigation unavailable')}
+   catch{return (await caches.open(CACHE)).match(offlinePage).then(r=>r||Response.error())}
+  })());return
+ }
+ event.respondWith((async()=>{
+  try{const response=await fetch(req,{cache:'no-store'});if(response.ok)return response;throw Error('asset unavailable')}
+  catch{return (await caches.open(CACHE)).match(req).then(r=>r||Response.error())}
+ })());
+});
