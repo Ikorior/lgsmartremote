@@ -23,3 +23,6 @@ header{padding:0;display:flex;flex-direction:column;justify-content:center;align
 .shell>header{grid-column:1/-1;grid-row:1}.shell>.top{grid-column:1;grid-row:2}.shell>.shortcuts{grid-column:1;grid-row:3}.shell>.dpad{grid-column:1;grid-row:4/6}.shell>.numbers{grid-column:2;grid-row:2/4}.shell>.media{grid-column:2;grid-row:4}.shell>.mute{grid-column:2;grid-row:5}
 .brand{font-size:16px}.wifi{height:16px}.numbers button{font-size:16px}.media button{max-height:100%}.rocklabel{font-size:8px}
 }
+
+/* v3.1: compact release indicator in the header */
+.brand{display:flex;align-items:baseline;justify-content:center;white-space:nowrap;max-width:calc(100% - 88px);font-size:clamp(14px,min(3dvh,5vw),23px)}.brand .app-version{font-size:.53em;letter-spacing:0;font-weight:600;color:#65f4bb;margin-left:.65em;font-variant-numeric:tabular-nums}@media(max-width:350px){.brand{font-size:clamp(12px,4.6vw,16px)}}

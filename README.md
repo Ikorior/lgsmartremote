@@ -1,7 +1,9 @@
 # LG Smart Remote
 
-## 3.0 – TV-kapcsolat, hangerő és reszponzív felület
+## 3.1 – TV-kapcsolat, hangerő és reszponzív felület
 
 A webapp közvetlenül egy helyi LG webOS TV SSAP WebSocket szolgáltatásához kapcsolódik (3000 / 3001). Add meg a TV helyi IPv4-címét, majd fogadd el a párosítást a tévén. A kulcs csak a böngésző helyi tárolójába kerül. A zöld ikon csak sikeres, párosított hangerőlekérdezés után látható. Ellenőrzés: 5 másodpercenként, 5 másodperc válaszidő; újracsatlakozás mentett kulccsal 2–30 másodperces késleltetéssel. A böngésző háttérben felfüggesztheti a kapcsolatot; visszatéréskor ellenőriz.
 
 A közvetlen hozzáférés függ a TV firmware-étől, a böngésző helyi hálózati jogosultságától, Origin-ellenőrzésétől és a TLS-tanúsítványtól. Nincs biztonsági beállítások megkerülése. Ha a közvetlen kapcsolat nem működik, helyi közvetítő szükséges. A hangerőgombok a TV-ről lekért aktuális értékhez adnak vagy abból vonnak le 5-öt (0–100), SSAP setVolume paranccsal. A többi TV-parancsgomb szándékosan inaktív. A távirányító rácsa a dinamikus viewport magasságát követi; a kapcsolatbeállítások külön görgethető felugró panelen találhatók. Valódi készüléken még nem tesztelt.
+
+A fejléc az alkalmazás aktuális verziószámát is megjeleníti.
