@@ -1,0 +1,16 @@
+name: Android Gradle wrapper package
+on:
+  push:
+    branches: [android-build-tools]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gradle-wrapper-8.9
+          path: android-build-tools/
+          if-no-files-found: error
